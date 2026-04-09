@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resolutor de Sistemas Mal Condicionados</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Plotly.js para gráficos 3D -->
+    <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Animación personalizada para la aparición de resultados */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+        /* Ocultar flechas de los input type number en navegadores webkit */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-300 font-sans p-4 md:p-8 selection:bg-cyan-900 selection:text-cyan-100">
+    
+    <div class="max-w-6xl mx-auto space-y-8">
+        <!-- Header -->
+        <header class="border-b border-slate-800 pb-6 space-y-6">
+            <div>
+                <h1 class="text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-500 tracking-tight">
+                    Resolutor de Sistemas Aplicado a la Vida Real
+                </h1>
+                <p class="mt-2 text-slate-400 max-w-3xl leading-relaxed">
+                    El comportamiento de un sistema de ecuaciones lineales cambia drásticamente según su estructura matemática. Selecciona un método de resolución y exploraremos un fenómeno físico real que se adapte perfectamente a sus capacidades.
+                </p>
+            </div>
+
+            <!-- Contexto Teórico Superior (Dinámico) -->
+            <div id="top-banner" class="p-5 rounded-2xl border transition-all duration-500 flex flex-col md:flex-row gap-5 items-start shadow-lg">
+                <div id="top-icon-container" class="p-3 rounded-xl flex-shrink-0">
+                    <!-- Icono dinámico -->
+                </div>
+                <div>
+                    <h2 id="top-title" class="text-xl font-bold mb-2"></h2>
+                    <p id="top-desc" class="text-sm leading-relaxed"></p>
+                </div>
+            </div>
+        </header>
+
+        <!-- Control Panel -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-8">
+                    <div class="space-y-1">
+                        <label class="text-sm text-slate-500 font-medium uppercase tracking-wider">Tamaño Matriz (<span id="size-label">4x4</span>)</label>
+                        <input 
+                            type="range" min="3" max="6" value="4" id="size-slider"
+                            class="w-full accent-cyan-500"
+                        />
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-sm text-slate-500 font-medium uppercase tracking-wider">Método de Solución</label>
+                        <select id="method-select" class="block w-full bg-slate-950 border border-slate-700 rounded-lg py-2 px-3 text-slate-300 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all">
+                            <option value="jacobi">Método de Jacobi (Iterativo)</option>
+                            <option value="seidel">Gauss-Seidel (Iterativo)</option>
+                            <option value="lu">Descomposición LU (Directo)</option>
+                            <option value="gauss_pivot" selected>M. Inteligente: Gauss c/ Pivoteo (Robusto)</option>
+                        </select>
+                    </div>
+
+                    <div class="flex gap-3 w-full sm:w-auto mt-4 sm:mt-0">
+                        <button id="btn-load-scenario" class="flex-1 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 rounded-lg py-2 px-4 transition-colors text-sm font-medium whitespace-nowrap">
+                            Cargar Escenario Óptimo
+                        </button>
+                        <button id="btn-solve" class="flex-1 bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white rounded-lg py-2 px-6 font-semibold shadow-lg shadow-cyan-900/50 transition-all transform hover:scale-105 active:scale-95">
+                            Resolver Matriz
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Matrix Input Editor -->
+                <div class="overflow-x-auto pb-4">
+                    <div class="flex items-center gap-6 min-w-max">
+                        <!-- Matrix A -->
+                        <div class="space-y-2 relative" id="matrix-a-wrapper">
+                            <div class="absolute -left-4 top-0 bottom-0 w-2 border-t-2 border-b-2 border-l-2 border-slate-600 rounded-l-lg opacity-50"></div>
+                            <div class="absolute -right-4 top-0 bottom-0 w-2 border-t-2 border-b-2 border-r-2 border-slate-600 rounded-r-lg opacity-50"></div>
+                            <div id="matrix-a-container" class="flex flex-col gap-2"></div>
+                        </div>
+
+                        <div class="text-2xl text-slate-600 mx-2 flex flex-col gap-4">
+                            <span class="text-cyan-500 font-bold">*</span>
+                            <span class="text-indigo-400 font-bold">X</span>
+                            <span class="text-slate-500">=</span>
+                        </div>
+
+                        <!-- Matrix B -->
+                        <div class="space-y-2 relative" id="matrix-b-wrapper">
+                            <div class="absolute -left-3 top-0 bottom-0 w-2 border-t-2 border-b-2 border-l-2 border-slate-600 rounded-l-lg opacity-50"></div>
+                            <div class="absolute -right-3 top-0 bottom-0 w-2 border-t-2 border-b-2 border-r-2 border-slate-600 rounded-r-lg opacity-50"></div>
+                            <div id="matrix-b-container" class="flex flex-col gap-2"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Explanation Panel -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                <h3 class="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-indigo-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <span id="context-title">Detalle de la Matriz Generada</span>
+                </h3>
+                <div id="context-body" class="space-y-4 text-sm text-slate-400">
+                    <!-- Dinámico -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Error Area -->
+        <div id="error-container" class="hidden mt-8 bg-rose-950/50 border border-rose-900 rounded-xl p-5 flex items-start gap-4">
+            <svg class="w-6 h-6 text-rose-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            <div>
+                <h4 class="text-rose-400 font-semibold mb-1">Fallo del Método</h4>
+                <p id="error-message" class="text-rose-200/80 text-sm"></p>
+            </div>
+        </div>
+
+        <!-- Results Area -->
+        <div id="result-container" class="hidden mt-8 space-y-6 animate-fade-in">
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Variables de Salida Explicadas -->
+                <div class="bg-gradient-to-br from-slate-900 to-slate-800 border border-indigo-500/30 rounded-2xl p-6 shadow-xl relative overflow-hidden h-full">
+                    <div class="absolute top-0 right-0 p-4 opacity-10">
+                        <svg class="w-24 h-24 text-indigo-400" fill="currentColor" viewBox="0 0 24 24"><path d="M19,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3M19,19H5V5H19V19M11,7H13V9H11V7M11,11H13V15H11V11Z"/></svg>
+                    </div>
+                    <h3 class="text-xl font-bold text-indigo-300 mb-4">Vector Solución (X) Obtenido</h3>
+                    <p id="result-note" class="text-xs text-emerald-400 mb-4 font-medium"></p>
+                    
+                    <div id="result-vars" class="space-y-3">
+                        <!-- Dynamic variables inserted here with explanations -->
+                    </div>
+                </div>
+
+                <!-- Explicación Textual -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl h-full">
+                    <h3 id="analysis-title" class="text-xl font-bold text-cyan-400 mb-4">Análisis del Condicionamiento</h3>
+                    <div id="analysis-body" class="prose prose-invert prose-sm max-w-none text-slate-400">
+                        <!-- Dinámico -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gráfico 3D -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                <h3 class="text-xl font-bold text-emerald-400 mb-4">Representación Geométrica en 3D</h3>
+                
+                <div class="text-sm text-slate-300 mb-6 space-y-4">
+                    <p>
+                        En matemáticas, cada ecuación de 3 variables (<strong class="text-white">x₀, x₁, x₂</strong>) dibuja un <strong>plano infinito</strong> en el espacio. Interactúa con el gráfico de abajo (gíralo y haz zoom) para explorar de forma visual la estabilidad del problema actual:
+                    </p>
+                    
+                    <ul class="list-none space-y-3 bg-slate-950/60 p-5 rounded-xl border border-slate-800/80">
+                        <li class="flex items-start gap-3">
+                            <svg class="w-5 h-5 text-indigo-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+                            <div>
+                                <strong class="text-indigo-300 block mb-1">¿Qué representan los planos de colores?</strong>
+                                Cada plano (azul, verde y rojo) es una de las ecuaciones de la matriz. Muestra todas las combinaciones de números que hacen que esa regla se cumpla.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-3">
+                            <svg class="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                            <div>
+                                <strong class="text-amber-300 block mb-1">El Punto Amarillo (La Intersección):</strong>
+                                Es el lugar exacto donde los tres planos chocan a la vez. Esa es la <strong class="text-white">Solución Única</strong> del sistema, ya que satisface todas las condiciones.
+                            </div>
+                        </li>
+                        <li class="flex items-start gap-3">
+                            <svg class="w-5 h-5 text-rose-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                            <div>
+                                <strong class="text-rose-300 block mb-1">El Secreto de la Estabilidad Numérica:</strong>
+                                Si giras la gráfica y ves que los planos son <em>casi paralelos</em> (como hojas apiladas), tu sistema es <strong>inestable</strong>. Al estar tan pegados, un minúsculo error decimal hará que el punto amarillo se mueva violentamente. En cambio, si los planos se cruzan <em>perpendicularmente</em> o formando esquinas claras, el sistema es <strong>estable y robusto</strong>.
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <div id="plotly-graph" class="w-full h-[500px] rounded-xl border border-slate-800/50 bg-slate-950 overflow-hidden shadow-inner"></div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- MAIN JAVASCRIPT LOGIC -->
+    <script>
+        // --- FUNCIONES MATEMÁTICAS ---
+
+        // Método de Jacobi
+        const solveJacobi = (A, B, maxIter = 500, tol = 1e-6) => {
+            const n = A.length;
+            let x = new Array(n).fill(0);
+            
+            for (let k = 0; k < maxIter; k++) {
+                let xNew = new Array(n).fill(0);
+                let maxDiff = 0;
+                
+                for (let i = 0; i < n; i++) {
+                    let sum = 0;
+                    for (let j = 0; j < n; j++) {
+                        if (i !== j) sum += A[i][j] * x[j];
+                    }
+                    
+                    if (A[i][i] === 0) throw new Error("Cero en la diagonal principal. Jacobi no puede continuar.");
+                    
+                    xNew[i] = (B[i] - sum) / A[i][i];
+                    maxDiff = Math.max(maxDiff, Math.abs(xNew[i] - x[i]));
+                    
+                    if (!isFinite(xNew[i]) || Math.abs(xNew[i]) > 1e10) {
+                        throw new Error(`Divergencia detectada en la iteración ${k}. La matriz no es diagonalmente dominante o está mal condicionada.`);
+                    }
+                }
+                
+                x = xNew;
+                if (maxDiff < tol) return { solution: x, iterations: k + 1, note: `Convergencia exitosa en ${k + 1} iteraciones.` };
+            }
+            throw new Error("Se alcanzó el límite de iteraciones sin converger. El sistema es demasiado inestable para Jacobi.");
+        };
+
+        // Método de Gauss-Seidel
+        const solveSeidel = (A, B, maxIter = 500, tol = 1e-6) => {
+            const n = A.length;
+            let x = new Array(n).fill(0);
+            
+            for (let k = 0; k < maxIter; k++) {
+                let maxDiff = 0;
+                let xOld = [...x];
+                
+                for (let i = 0; i < n; i++) {
+                    let sum = 0;
+                    for (let j = 0; j < n; j++) {
+                        if (i !== j) sum += A[i][j] * x[j];
+                    }
+                    
+                    if (A[i][i] === 0) throw new Error("Cero en la diagonal principal. Gauss-Seidel no puede continuar.");
+                    
+                    x[i] = (B[i] - sum) / A[i][i];
+                    maxDiff = Math.max(maxDiff, Math.abs(x[i] - xOld[i]));
+                    
+                    if (!isFinite(x[i]) || Math.abs(x[i]) > 1e10) {
+                        throw new Error(`Divergencia extrema detectada en la iteración ${k}. La matriz requiere un método directo o pivoteo.`);
+                    }
+                }
+                
+                if (maxDiff < tol) return { solution: x, iterations: k + 1, note: `Convergencia exitosa y rápida en ${k + 1} iteraciones.` };
+            }
+            throw new Error("Se alcanzó el límite de iteraciones sin converger.");
+        };
+
+        // Descomposición LU (Doolittle) sin pivoteo
+        const solveLU = (A, B) => {
+            const n = A.length;
+            let L = Array(n).fill(0).map(() => Array(n).fill(0));
+            let U = Array(n).fill(0).map(() => Array(n).fill(0));
+
+            for (let i = 0; i < n; i++) {
+                for (let k = i; k < n; k++) {
+                    let sum = 0;
+                    for (let j = 0; j < i; j++) sum += (L[i][j] * U[j][k]);
+                    U[i][k] = A[i][k] - sum;
+                }
+                for (let k = i; k < n; k++) {
+                    if (i === k) L[i][i] = 1;
+                    else {
+                        let sum = 0;
+                        for (let j = 0; j < i; j++) sum += (L[k][j] * U[j][i]);
+                        if (Math.abs(U[i][i]) < 1e-10) throw new Error("Cero o valor muy cercano detectado en el pivote. LU falló. Requieres pivoteo o una matriz mejor condicionada.");
+                        L[k][i] = (A[k][i] - sum) / U[i][i];
+                    }
+                }
+            }
+
+            // Resolver Ly = B
+            let y = new Array(n).fill(0);
+            for (let i = 0; i < n; i++) {
+                let sum = 0;
+                for (let j = 0; j < i; j++) sum += L[i][j] * y[j];
+                y[i] = B[i] - sum;
+            }
+
+            // Resolver Ux = y
+            let x = new Array(n).fill(0);
+            for (let i = n - 1; i >= 0; i--) {
+                let sum = 0;
+                for (let j = i + 1; j < n; j++) sum += U[i][j] * x[j];
+                x[i] = (y[i] - sum) / U[i][i];
+            }
+
+            return { solution: x, iterations: 1, note: "Resuelto mediante Descomposición LU (Directo) sin realizar intercambios de filas." };
+        };
+
+        // Método Inteligente: Gauss con Pivoteo Parcial
+        const solveGaussPivot = (A, B) => {
+            const n = A.length;
+            let M = A.map((row, i) => [...row, B[i]]);
+
+            for (let i = 0; i < n; i++) {
+                let maxRow = i;
+                for (let k = i + 1; k < n; k++) {
+                    if (Math.abs(M[k][i]) > Math.abs(M[maxRow][i])) {
+                        maxRow = k;
+                    }
+                }
+
+                let temp = M[i];
+                M[i] = M[maxRow];
+                M[maxRow] = temp;
+
+                if (Math.abs(M[i][i]) < 1e-12) {
+                    throw new Error("La matriz es singular o tan mal condicionada que la precisión de coma flotante falló.");
+                }
+
+                for (let k = i + 1; k < n; k++) {
+                    let factor = M[k][i] / M[i][i];
+                    for (let j = i; j <= n; j++) {
+                        M[k][j] -= factor * M[i][j];
+                    }
+                }
+            }
+
+            let x = new Array(n).fill(0);
+            for (let i = n - 1; i >= 0; i--) {
+                let sum = 0;
+                for (let j = i + 1; j < n; j++) {
+                    sum += M[i][j] * x[j];
+                }
+                x[i] = (M[i][n] - sum) / M[i][i];
+            }
+
+            return { solution: x, iterations: 1, note: "Resuelto usando Eliminación de Gauss con Pivoteo Parcial. (Extremadamente Robusto)." };
+        };
+
+
+        // --- ESTADO Y CONFIGURACIÓN DE ESCENARIOS ---
+        let currentSize = 4;
+        let matrixA = Array(4).fill(0).map(() => Array(4).fill(0));
+        let matrixB = Array(4).fill(0);
+        let currentScenarioType = 'vandermonde'; // vandermonde, heat, circuit
+
+        const SCENARIOS_CONFIG = {
+            vandermonde: {
+                // Banner Superior
+                topTitle: "Modelado Climático e Inestabilidad (Matrices Mal Condicionadas)",
+                topDesc: "En la ciencia de datos y climatología, cuando intentamos ajustar una curva predictiva a datos históricos (como las temperaturas globales), generamos Matrices de Vandermonde. Estas matrices son temidas por los científicos porque amplifican los errores microscópicos exponencialmente. Predecir el futuro con este sistema es matemáticamente inestable a menos que utilicemos métodos robustos que eliminen inteligentemente las ecuaciones redundantes.",
+                topColorClass: "bg-gradient-to-r from-rose-950/40 to-orange-950/40 border-rose-800/50 text-rose-200",
+                topIconBg: "bg-rose-900/50 text-rose-400",
+                topIcon: `<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`,
+                
+                // Explicaciones Inferiores
+                title: "Matriz de Vandermonde Generada",
+                contextHtml: `
+                    <p>Los datos en la calculadora inferior representan una matriz de Vandermonde <code class="text-cyan-400 bg-slate-950 px-1 rounded">A</code> y anomalías de temperatura de la NOAA <code class="text-emerald-400 bg-slate-950 px-1 rounded">B</code>.</p>
+                    <div><strong class="text-rose-300">¿Por qué es especial?</strong> Los valores crecen exponencialmente al elevar los años (30², 30³, etc.). Esto hace que las filas sean casi linealmente dependientes.</div>
+                    <div><strong class="text-emerald-300">Método Óptimo: Gauss c/ Pivoteo.</strong> Los métodos iterativos tradicionales (Jacobi/Seidel) explotarán al infinito garantizadamente al intentar dividir por estos números.</div>
+                `,
+                analysisTitle: "Análisis del Polinomio de Interpolación",
+                analysisHtml: `
+                    <p>Los valores construyen un polinomio predictor: <code class="text-emerald-300 bg-slate-950 p-1 rounded">y(t) = x₀ + x₁t + x₂t² + ...</code></p>
+                    <div class="mt-4 p-4 bg-rose-950/30 rounded-lg border border-rose-900/50">
+                        <h4 class="text-rose-300 font-semibold mb-2">Peligro Geométrico (Mal Condicionamiento)</h4>
+                        <p>Notarás que en el gráfico 3D los planos de las ecuaciones son casi indistinguibles y totalmente paralelos. El más mínimo error de redondeo del procesador mueve la intersección masivamente, calculando predicciones de temperatura completamente erróneas para el año 2050.</p>
+                    </div>
+                `,
+                getDesc: (i) => ["Anomalía Base (Constante)", "Tasa de Calentamiento Lineal", "Curvatura Cuadrática (Aceleración)", "Fluctuación Cúbica", "Ajuste Fino (Orden 4)", "Ajuste Fino (Orden 5)"][i] || `Ajuste orden ${i}`,
+                axis: ['x₀ (Base)', 'x₁ (Lineal)', 'x₂ (Cuadrática)']
+            },
+            heat: {
+                // Banner Superior
+                topTitle: "Termodinámica y Equilibrio Perfecto (Dominancia Diagonal)",
+                topDesc: "Cuando simulamos cómo el calor se transfiere a través de una placa de metal, la temperatura de cualquier punto depende directamente del promedio de la temperatura de sus vecinos. Matemáticamente, esto forma un sistema lineal 'Diagonalmente Dominante', el santo grial del álgebra lineal numérica. Es un sistema físicamente estable y predecible donde el calor se disipa uniformemente, lo que garantiza que cualquier algoritmo básico encuentre la solución rápidamente.",
+                topColorClass: "bg-gradient-to-r from-emerald-950/40 to-teal-950/40 border-emerald-800/50 text-emerald-200",
+                topIconBg: "bg-emerald-900/50 text-emerald-400",
+                topIcon: `<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z"></path></svg>`,
+
+                // Explicaciones Inferiores
+                title: "Matriz de Distribución Térmica (Diferencias Finitas)",
+                contextHtml: `
+                    <p>La matriz cargada abajo simula la transferencia de calor en una barra unidimensional. Notarás que el número en la diagonal principal de cada fila (ej. 4) es mayor a la suma del resto de números en esa fila (ej. -1, -1).</p>
+                    <div><strong class="text-cyan-300">¿Por qué es especial?</strong> Cumple el criterio de "Dominancia Diagonal Estricta", lo que significa que el sistema no tiene ambigüedades ni dependencias cíclicas infinitas.</div>
+                    <div><strong class="text-emerald-300">Método Óptimo: Jacobi o Gauss-Seidel.</strong> Estos algoritmos iterativos (que fallaban en el escenario del clima) aquí convergen a la respuesta exacta en milisegundos.</div>
+                `,
+                analysisTitle: "Análisis de Temperatura en los Nodos Materiales",
+                analysisHtml: `
+                    <p>Cada variable de salida <code>xᵢ</code> calculada representa la temperatura final de equilibrio estacionario en un segmento (nodo) específico de la placa de metal.</p>
+                    <div class="mt-4 p-4 bg-emerald-950/30 rounded-lg border border-emerald-900/50">
+                        <h4 class="text-emerald-300 font-semibold mb-2">Estabilidad Visual y Numérica</h4>
+                        <p>A diferencia del caso del clima mal condicionado, mira el gráfico 3D: verás cómo los planos se cruzan e intersecan de forma agresiva y perpendicular. Esta clara intersección significa que el sistema es robusto como una roca frente a pequeños errores computacionales.</p>
+                    </div>
+                `,
+                getDesc: (i) => `Temperatura en Nodo ${i + 1} (°C)`,
+                axis: ['T₁ (°C)', 'T₂ (°C)', 'T₃ (°C)']
+            },
+            circuit: {
+                // Banner Superior
+                topTitle: "Leyes de Kirchhoff y Redes Eléctricas (Matrices Definidas Positivas)",
+                topDesc: "Al analizar circuitos y mallas eléctricas con resistencias (Leyes de Corriente y Voltaje de Kirchhoff), la energía se conserva y fluye de manera lógica. Este orden físico se traduce en una 'Matriz Simétrica y Definida Positiva'. Este tipo de sistema no tiene 'agujeros' matemáticos (ceros en la diagonal), lo que permite que la computadora divida y descomponga el circuito en partes más simples de forma directa y sin riesgo de dividir entre cero.",
+                topColorClass: "bg-gradient-to-r from-indigo-950/40 to-blue-950/40 border-indigo-800/50 text-indigo-200",
+                topIconBg: "bg-indigo-900/50 text-indigo-400",
+                topIcon: `<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>`,
+
+                // Explicaciones Inferiores
+                title: "Matriz de Red Eléctrica (Análisis de Mallas)",
+                contextHtml: `
+                    <p>Las ecuaciones en la parte inferior se generan aplicando Kirchhoff en un circuito resistivo estático. Puedes ver cómo la matriz es como un espejo (simétrica respecto a su diagonal principal).</p>
+                    <div><strong class="text-indigo-300">¿Por qué es especial?</strong> La estructura puramente resistiva genera una matriz cuadrada y bien comportada garantizada para no tener valores nulos en sus cruces críticos.</div>
+                    <div><strong class="text-emerald-300">Método Óptimo: Descomposición LU.</strong> Factoriza limpiamente la matriz del circuito (separando las resistencias L y U) sin necesidad de buscar o intercambiar filas para evitar ceros.</div>
+                `,
+                analysisTitle: "Análisis de las Caídas de Voltaje",
+                analysisHtml: `
+                    <p>Las variables de salida que hemos obtenido corresponden directamente a la Tensión Eléctrica (medida en Voltios) calculada en las intersecciones clave o mallas de nuestro circuito simulado.</p>
+                    <div class="mt-4 p-4 bg-indigo-950/30 rounded-lg border border-indigo-900/50">
+                        <h4 class="text-indigo-300 font-semibold mb-2">Poder de la Factorización Limpia</h4>
+                        <p>Los sistemas físicos ordenados como este tienen una gran ventaja: una vez que la computadora descompone la matriz original en 'L' y 'U', podemos probar miles de baterías de diferentes voltajes (vector B) y obtener las nuevas corrientes casi instantáneamente sin re-calcular toda la matriz.</p>
+                    </div>
+                `,
+                getDesc: (i) => `Voltaje de Malla ${i + 1} (V)`,
+                axis: ['V₁ (Voltios)', 'V₂ (Voltios)', 'V₃ (Voltios)']
+            }
+        };
+
+
+        // --- LÓGICA DE UI Y DOM ---
+        const sizeSlider = document.getElementById('size-slider');
+        const sizeLabel = document.getElementById('size-label');
+        const matrixAContainer = document.getElementById('matrix-a-container');
+        const matrixBContainer = document.getElementById('matrix-b-container');
+        const methodSelect = document.getElementById('method-select');
+        const btnLoadScenario = document.getElementById('btn-load-scenario');
+        const btnSolve = document.getElementById('btn-solve');
+        const errorContainer = document.getElementById('error-container');
+        const errorMessage = document.getElementById('error-message');
+        const resultContainer = document.getElementById('result-container');
+        const resultNote = document.getElementById('result-note');
+        const resultVars = document.getElementById('result-vars');
+        
+        // Elementos Dinámicos de Texto (Contextos Inferiores)
+        const contextTitle = document.getElementById('context-title');
+        const contextBody = document.getElementById('context-body');
+        const analysisTitle = document.getElementById('analysis-title');
+        const analysisBody = document.getElementById('analysis-body');
+
+        // Elementos Dinámicos (Banner Superior)
+        const topBanner = document.getElementById('top-banner');
+        const topTitle = document.getElementById('top-title');
+        const topDesc = document.getElementById('top-desc');
+        const topIconContainer = document.getElementById('top-icon-container');
+
+        // Actualizar UI con la info del Escenario
+        function updateScenarioUI(type) {
+            currentScenarioType = type;
+            const config = SCENARIOS_CONFIG[type];
+
+            // 1. Actualizar el Banner Superior Teórico
+            // Limpiar clases de color previas
+            topBanner.className = `p-6 rounded-2xl border transition-all duration-500 flex flex-col md:flex-row gap-5 items-start shadow-xl ${config.topColorClass}`;
+            topIconContainer.className = `p-4 rounded-xl flex-shrink-0 ${config.topIconBg}`;
+            topIconContainer.innerHTML = config.topIcon;
+            topTitle.textContent = config.topTitle;
+            topDesc.textContent = config.topDesc;
+
+            // 2. Actualizar paneles inferiores explicativos
+            contextTitle.textContent = config.title;
+            contextBody.innerHTML = config.contextHtml;
+            analysisTitle.textContent = config.analysisTitle;
+            analysisBody.innerHTML = config.analysisHtml;
+        }
+
+        // Renderizar entradas de la matriz
+        function renderMatrices() {
+            matrixAContainer.innerHTML = '';
+            matrixBContainer.innerHTML = '';
+
+            for (let i = 0; i < currentSize; i++) {
+                const rowDivA = document.createElement('div');
+                rowDivA.className = 'flex gap-2';
+                
+                for (let j = 0; j < currentSize; j++) {
+                    const inputA = document.createElement('input');
+                    inputA.type = 'number';
+                    inputA.step = 'any';
+                    inputA.value = matrixA[i][j] !== undefined ? matrixA[i][j] : 0;
+                    inputA.className = 'w-20 bg-slate-950 border border-slate-800 rounded px-2 py-2 text-right text-sm text-cyan-100 focus:bg-slate-800 focus:border-cyan-500 focus:outline-none transition-colors';
+                    inputA.oninput = (e) => {
+                        matrixA[i][j] = parseFloat(e.target.value) || 0;
+                        clearResults();
+                    };
+                    rowDivA.appendChild(inputA);
+                }
+                matrixAContainer.appendChild(rowDivA);
+
+                const rowDivB = document.createElement('div');
+                rowDivB.className = 'flex';
+                const inputB = document.createElement('input');
+                inputB.type = 'number';
+                inputB.step = 'any';
+                inputB.value = matrixB[i] !== undefined ? matrixB[i] : 0;
+                inputB.className = 'w-24 bg-slate-950 border border-slate-800 rounded px-2 py-2 text-right text-sm text-emerald-200 focus:bg-slate-800 focus:border-emerald-500 focus:outline-none transition-colors';
+                inputB.oninput = (e) => {
+                    matrixB[i] = parseFloat(e.target.value) || 0;
+                    clearResults();
+                };
+                rowDivB.appendChild(inputB);
+                matrixBContainer.appendChild(rowDivB);
+            }
+        }
+
+        function clearResults() {
+            errorContainer.classList.add('hidden');
+            resultContainer.classList.add('hidden');
+        }
+
+        // Manejar cambio de tamaño
+        sizeSlider.addEventListener('input', (e) => {
+            const newSize = parseInt(e.target.value);
+            currentSize = newSize;
+            sizeLabel.textContent = `${newSize}x${newSize}`;
+            
+            const newMatrixA = Array(newSize).fill(0).map((_, i) => 
+                Array(newSize).fill(0).map((_, j) => (matrixA[i] && matrixA[i][j] !== undefined) ? matrixA[i][j] : 0)
+            );
+            const newMatrixB = Array(newSize).fill(0).map((_, i) => matrixB[i] !== undefined ? matrixB[i] : 0);
+            
+            matrixA = newMatrixA;
+            matrixB = newMatrixB;
+            
+            renderMatrices();
+            clearResults();
+        });
+
+        // Cargar Escenario Óptimo Basado en el Método Elegido
+        btnLoadScenario.addEventListener('click', () => {
+            currentSize = 4;
+            sizeSlider.value = 4;
+            sizeLabel.textContent = '4x4';
+            
+            const method = methodSelect.value;
+
+            if (method === 'jacobi' || method === 'seidel') {
+                // Escenario Heat (Distribución de Calor) - Diagonalmente Dominante
+                matrixA = [
+                    [  4, -1,  0,  0 ],
+                    [ -1,  4, -1,  0 ],
+                    [  0, -1,  4, -1 ],
+                    [  0,  0, -1,  4 ]
+                ];
+                matrixB = [ 15, 10, 10, 15 ];
+                updateScenarioUI('heat');
+
+            } else if (method === 'lu') {
+                // Escenario Circuito - Bien Comportada y Sin Ceros Pivot
+                matrixA = [
+                    [  3, -1, -1,  0 ],
+                    [ -1,  3,  0, -1 ],
+                    [ -1,  0,  3, -1 ],
+                    [  0, -1, -1,  2 ]
+                ];
+                matrixB = [ 5, 2, 2, 0 ];
+                updateScenarioUI('circuit');
+
+            } else {
+                // Escenario Vandermonde (Mal Condicionado) - Para Gauss Pivoteo
+                matrixA = [
+                    [1, 30, 900, 27000], 
+                    [1, 45, 2025, 91125],
+                    [1, 60, 3600, 216000],
+                    [1, 75, 5625, 421875]
+                ];
+                matrixB = [0.27, 0.45, 0.72, 1.05];
+                updateScenarioUI('vandermonde');
+            }
+            
+            renderMatrices();
+            clearResults();
+        });
+
+        // Lógica de Gráfico 3D con Plotly
+        function render3DGraph(A, B, sol) {
+            const plotDiv = document.getElementById('plotly-graph');
+            const numPlanes = Math.min(3, A.length);
+            const data = [];
+
+            const steps = 15;
+            const xVals = [], yVals = [];
+            const cx = sol[0], cy = sol[1];
+            
+            const rx = cx !== 0 ? Math.abs(cx) * 0.1 : 1;
+            const ry = cy !== 0 ? Math.abs(cy) * 0.1 : 1;
+
+            for (let i = 0; i <= steps; i++) {
+                xVals.push(cx - rx + (2 * rx * i / steps));
+                yVals.push(cy - ry + (2 * ry * i / steps));
+            }
+
+            const colorScales = ['Blues', 'Greens', 'Reds'];
+
+            for (let i = 0; i < numPlanes; i++) {
+                let a0 = A[i][0], a1 = A[i][1], a2 = A[i][2];
+                if (Math.abs(a2) < 1e-12) a2 = 1e-12; 
+
+                let zVals = yVals.map(y => xVals.map(x => {
+                    let constantTerm = B[i];
+                    for (let j = 3; j < A.length; j++) {
+                        constantTerm -= A[i][j] * sol[j];
+                    }
+                    return (constantTerm - a0 * x - a1 * y) / a2;
+                }));
+
+                data.push({
+                    x: xVals,
+                    y: yVals,
+                    z: zVals,
+                    type: 'surface',
+                    colorscale: colorScales[i],
+                    opacity: 0.7,
+                    name: `Ecuación ${i+1}`,
+                    showscale: false,
+                    contours: {
+                        z: { show: true, usecolormap: true, highlightcolor: "limegreen", project: { z: true } }
+                    }
+                });
+            }
+
+            data.push({
+                x: [sol[0]],
+                y: [sol[1]],
+                z: [sol[2] || 0],
+                mode: 'markers',
+                type: 'scatter3d',
+                marker: { color: '#fbbf24', size: 6, symbol: 'diamond' },
+                name: 'Solución del Sistema'
+            });
+
+            const config = SCENARIOS_CONFIG[currentScenarioType];
+
+            const layout = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                font: { color: '#94a3b8' },
+                margin: { l: 0, r: 0, b: 0, t: 0 },
+                scene: {
+                    xaxis: { title: config.axis[0], gridcolor: '#334155', zerolinecolor: '#475569' },
+                    yaxis: { title: config.axis[1], gridcolor: '#334155', zerolinecolor: '#475569' },
+                    zaxis: { title: config.axis[2], gridcolor: '#334155', zerolinecolor: '#475569' },
+                    bgcolor: 'rgba(0,0,0,0)'
+                }
+            };
+
+            Plotly.newPlot(plotDiv, data, layout, {responsive: true});
+        }
+
+        // Resolver Evento
+        btnSolve.addEventListener('click', () => {
+            clearResults();
+            const method = methodSelect.value;
+            try {
+                let res;
+                switch (method) {
+                    case 'jacobi': res = solveJacobi(matrixA, matrixB); break;
+                    case 'seidel': res = solveSeidel(matrixA, matrixB); break;
+                    case 'lu': res = solveLU(matrixA, matrixB); break;
+                    case 'gauss_pivot': res = solveGaussPivot(matrixA, matrixB); break;
+                }
+                
+                // Mostrar resultados con explicaciones
+                resultNote.textContent = "✓ " + res.note;
+                resultVars.innerHTML = '';
+                const config = SCENARIOS_CONFIG[currentScenarioType];
+
+                res.solution.forEach((val, i) => {
+                    const div = document.createElement('div');
+                    div.className = 'flex flex-col bg-slate-950/50 p-3 rounded-lg border border-slate-700/50 hover:border-indigo-500/50 transition-colors gap-1';
+                    
+                    // Formato de visualización, si es calor o voltaje no usar tanta notación científica
+                    const displayVal = (currentScenarioType === 'vandermonde') ? val.toExponential(4) : val.toFixed(4);
+
+                    div.innerHTML = `
+                        <div class="flex justify-between items-center w-full">
+                            <span class="text-indigo-400 font-mono font-bold text-lg">x<sub>${i}</sub></span>
+                            <span class="text-slate-200 font-mono tracking-wider text-base">${displayVal}</span>
+                        </div>
+                        <span class="text-xs text-slate-400 border-t border-slate-800/50 pt-1 mt-1">
+                            ${config.getDesc(i)}
+                        </span>
+                    `;
+                    resultVars.appendChild(div);
+                });
+                
+                resultContainer.classList.remove('hidden');
+                resultContainer.classList.remove('animate-fade-in');
+                void resultContainer.offsetWidth; // Trigger reflow
+                resultContainer.classList.add('animate-fade-in');
+
+                setTimeout(() => render3DGraph(matrixA, matrixB, res.solution), 100);
+
+            } catch (err) {
+                errorMessage.textContent = err.message;
+                errorContainer.classList.remove('hidden');
+            }
+        });
+
+        // Inicializar por defecto (Vandermonde para Gauss Pivoteo)
+        updateScenarioUI('vandermonde');
+        btnLoadScenario.click();
+
+    </script>
+</body>
+</html>
